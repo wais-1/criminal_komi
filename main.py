@@ -173,13 +173,15 @@ def sync_coordinates(crime_id):
     address = crime_location[2]
 
     if not address:
-        show_toast(crime_location_ui.centralwidget, "адрес отсутсвует")
+        if is_notification_enabled(current_user_id, "error"):
+            show_toast(crime_location_ui.centralwidget, "адрес отсутсвует")
         return
 
     latitude, longitude = get_coordinates(address)
 
     if latitude is None or longitude is None:
-        show_toast(crime_location_ui.centralwidget, "не удалось получить координаты")
+        if is_notification_enabled(current_user_id, "error"):
+            show_toast(crime_location_ui.centralwidget, "не удалось получить координаты")
         return
 
     coordinates = f"{latitude},{longitude}"
@@ -188,7 +190,8 @@ def sync_coordinates(crime_id):
 
     load_crime_location_window(crime_id)
 
-    show_toast(crime_location_ui.centralwidget, "координаты успешно обновлены")
+    if is_notification_enabled(current_user_id, "error"):
+        show_toast(crime_location_ui.centralwidget, "координаты успешно обновлены")
 
 #тост-уведомление
 def show_toast(parent, message):
@@ -265,11 +268,12 @@ def export_users():
 
     if not data:
 
-        QMessageBox.warning(
-            export_window,
-            "Экспорт",
-            "Нет пользователей, соответствующих фильтрам."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                export_window,
+                "Экспорт",
+                "Нет пользователей, соответствующих фильтрам."
+            )
 
         return
 
@@ -347,19 +351,21 @@ def export_users():
 
     else:
 
-        QMessageBox.warning(
-            export_window,
-            "Экспорт",
-            "Выберите формат файла."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                export_window,
+                "Экспорт",
+                "Выберите формат файла"
+            )
 
         return
 
-    QMessageBox.information(
-        export_window,
-        "Экспорт",
-        "Данные успешно экспортированы."
-    )
+    if is_notification_enabled(current_user_id, "error"):
+        QMessageBox.warning(
+            export_window,
+            "Экспорт",
+            "Данные успешно экспортированы"
+        )
 
 def get_users_for_export():
 
@@ -445,6 +451,38 @@ def get_users_for_export():
 
     return headers, data
 
+def is_notification_enabled(user_id, notification_type):
+    conn = dbconnect.get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    system_notifications,
+                    error_notifications,
+                    data_notifications,
+                    api_notifications
+                FROM notification_settings
+                WHERE user_id = %s
+            """, (user_id,))
+
+            settings = cursor.fetchone()
+
+            if not settings:
+                return True
+
+            types = {
+                "system": settings[0],
+                "error": settings[1],
+                "data": settings[2],
+                "api": settings[3]
+            }
+
+            return bool(types.get(notification_type, True))
+
+    finally:
+        conn.close()
+
 def open_choose_role():
     global choose_role_window, choose_role_ui
     global current_user_id
@@ -485,8 +523,38 @@ def open_admin_acc():
     load_reset_requests()
     load_roles_requests()
     load_all_users()
+    load_business_status(admin_acc_ui)
+
+    admin_acc_ui.pushButton_5.clicked.connect(lambda: save_notification_settings(current_user_id, admin_acc_ui))
+    load_notification_settings(current_user_id, admin_acc_ui)
 
     admin_acc_window.show()
+
+def load_notification_settings(user_id, window):
+    conn = dbconnect.get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    system_notifications,
+                    error_notifications,
+                    data_notifications,
+                    api_notifications
+                FROM notification_settings
+                WHERE user_id = %s
+            """, (user_id,))
+
+            settings = cursor.fetchone()
+
+        if settings:
+            window.checkBox.setChecked(bool(settings[0]))
+            window.checkBox_2.setChecked(bool(settings[1]))
+            window.checkBox_3.setChecked(bool(settings[2]))
+            window.checkBox_4.setChecked(bool(settings[3]))
+
+    finally:
+        conn.close()
 
 def load_reset_requests():
 
@@ -557,6 +625,66 @@ def load_roles_requests():
 
     admin_acc_ui.tableView.resizeColumnsToContents()
 
+def load_business_status(window):
+    model = QStandardItemModel()
+    model.setHorizontalHeaderLabels(["Процесс", "Статус", "Действие"])
+    window.tableView_4.setModel(model)
+    # inv_acc_ui.tableView_2.setModel(model)
+    requests = dbconnect.get_processes()
+
+    for request in requests:
+
+        process_id = request[0]
+        name = request[1]
+        status = request[2]
+
+        row = model.rowCount()
+        model.insertRow(row)
+
+        model.setItem(row, 0, QStandardItem(str(name)))
+        model.setItem(row, 1, QStandardItem(str(status)))
+
+        if status == "Новый":
+            button = QPushButton("В работу")
+            next_status = "В работе"
+
+        elif status == "В работе":
+            button = QPushButton("Завершить")
+            next_status = "Завершён"
+
+        else:
+            button = QPushButton("Завершено")
+            button.setEnabled(False)
+            next_status = None
+
+        window.tableView_4.setIndexWidget(
+            model.index(row, 2),
+            button
+        )
+
+        if next_status:
+            button.clicked.connect(
+                lambda checked=False,
+                pid=process_id,
+                ns=next_status,
+                w=window: change_process_status(w, pid, ns)
+            )
+
+    window.tableView_4.resizeColumnsToContents()
+
+def change_process_status(window, process_id, new_status):
+    success, message = dbconnect.change_status(process_id, new_status)
+
+    if success:
+        load_business_status(window)
+    else:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                window,
+                "Ошибка",
+                message
+            )
+
 def load_all_users():
     model = QStandardItemModel()
     model.setHorizontalHeaderLabels(["Логин", "Роль", "Действие", "Действие"])
@@ -622,35 +750,75 @@ def unblock_user(user_id):
         if conn:
             conn.close()
 
+def save_notification_settings(user_id, window):
+    conn = dbconnect.get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO notification_settings
+                (
+                    user_id,
+                    system_notifications,
+                    error_notifications,
+                    data_notifications,
+                    api_notifications
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    system_notifications = VALUES(system_notifications),
+                    error_notifications = VALUES(error_notifications),
+                    data_notifications = VALUES(data_notifications),
+                    api_notifications = VALUES(api_notifications)
+            """, (
+                user_id,
+                window.checkBox.isChecked(),
+                window.checkBox_2.isChecked(),
+                window.checkBox_3.isChecked(),
+                window.checkBox_4.isChecked()
+            ))
+
+        conn.commit()
+
+    except Exception as e:
+        conn.rollback()
+        print("Ошибка сохранения настроек:", e)
+
+    finally:
+        conn.close()
+
 def send_role_request():
     global current_user_id
     role_id = choose_role_ui.comboBox.currentData()
 
     if role_id is None:
-        QMessageBox.warning(
-            choose_role_window,
-            "Ошибка",
-            "Выберите роль."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                choose_role_window,
+                "Ошибка",
+                "Выберите роль."
+            )
         return
 
     if dbconnect.request_role(current_user_id, role_id):
 
-        QMessageBox.information(
-            choose_role_window,
-            "Готово",
-            "Заявка на назначение роли отправлена администратору."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(
+                choose_role_window,
+                "Готово",
+                "Заявка на назначение роли отправлена администратору."
+            )
 
         choose_role_window.close()
 
     else:
 
-        QMessageBox.warning(
-            choose_role_window,
-            "Ошибка",
-            "Не удалось отправить заявку."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                choose_role_window,
+                "Ошибка",
+                "Не удалось отправить заявку."
+            )
 
 def reset_user_password(user_id, request_id):
 
@@ -658,18 +826,22 @@ def reset_user_password(user_id, request_id):
     password_hash = hash_password(temporary_password)
 
     if dbconnect.reset_user_password(user_id, request_id,password_hash):
-        QMessageBox.information(admin_window, "Пароль сброшен", f"Временный пароль пользователя:\n\n" f"{temporary_password}\n\n"f"Передайте его пользователю.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(admin_window, "Пароль сброшен", f"Временный пароль пользователя:\n\n" f"{temporary_password}\n\n"f"Передайте его пользователю.")
         load_reset_requests()
     else:
-        QMessageBox.warning(admin_window, "Ошибка", "Не удалось сбросить пароль.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(admin_window, "Ошибка", "Не удалось сбросить пароль.")
 
 def approve_role(user_id, request_id, role_id):
 
     if dbconnect.approve_role_request(user_id, request_id, role_id):
-        QMessageBox.information(admin_window, "Успех", f"Роль пользователя назначена")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(admin_window, "Успех", f"Роль пользователя назначена")
         load_roles_requests()
     else:
-        QMessageBox.warning(admin_window, "Ошибка", "Не удалось назначить роль")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(admin_window, "Ошибка", "Не удалось назначить роль")
 
 def open_user_acc():
     global user_acc_window, user_acc_ui
@@ -681,6 +853,9 @@ def open_user_acc():
     user_acc_ui.pushButton_3.clicked.connect(lambda: open_totp_window(current_user_id))
     user_acc_ui.pushButton_2.clicked.connect(lambda: user_acc_window.close())
     user_acc_ui.pushButton_4.clicked.connect(open_choose_role)
+
+    user_acc_ui.pushButton_7.clicked.connect(lambda: save_notification_settings(current_user_id, user_acc_ui))
+    load_notification_settings(current_user_id, user_acc_ui)
 
     user_acc_window.show()
 
@@ -695,6 +870,10 @@ def open_inv_acc():
     inv_acc_ui.pushButton_2.clicked.connect(lambda: inv_acc_window.close())
     inv_acc_ui.pushButton_4.clicked.connect(open_choose_role)
 
+    load_business_status(inv_acc_ui)
+    inv_acc_ui.pushButton_6.clicked.connect(lambda: save_notification_settings(current_user_id, inv_acc_ui))
+    load_notification_settings(current_user_id, inv_acc_ui)
+
     inv_acc_window.show()
 
 def confirm_totp(user_id):
@@ -703,11 +882,12 @@ def confirm_totp(user_id):
     if verify_totp(secret, code):
         dbconnect.save_totp_secret(user_id, secret)
 
-        QMessageBox.information(
-            totp_window,
-            "Успех",
-            "2FA подключена!"
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(
+                totp_window,
+                "Успех",
+                "2FA подключена!"
+            )
         totp_window.close()
     else:
         totp_ui.label_7.setVisible(True)
@@ -718,12 +898,13 @@ def confirm_totp(user_id):
         user_id,
         recovery_codes
     )
-    QMessageBox.information(
-        totp_window,
-        "Резервные коды",
-        "Сохраните эти коды в безопасном месте:\n\n" +
-        "\n".join(recovery_codes)
-    )
+    if is_notification_enabled(current_user_id, "error"):
+        QMessageBox.information(
+            totp_window,
+            "Резервные коды",
+            "Сохраните эти коды в безопасном месте:\n\n" +
+            "\n".join(recovery_codes)
+        )
 
 def enter_recovery_code(user_id, username, role):
     code, ok = QInputDialog.getText(
@@ -737,11 +918,12 @@ def enter_recovery_code(user_id, username, role):
             auth_window.close()
             open_user_by_role(user_id, username, role)
         else:
-            QMessageBox.warning(
-                auth_window,
-                "Ошибка",
-                "Неверный или уже использованный резервный код"
-            )
+            if is_notification_enabled(current_user_id, "error"):
+                QMessageBox.warning(
+                    auth_window,
+                    "Ошибка",
+                    "Неверный или уже использованный резервный код"
+                )
 
 def open_totp_window(user_id):
     global totp_window, totp_ui, secret
@@ -990,11 +1172,12 @@ def apply_filters():
     if crimes:
         filters_window.close()
     else:
-        QMessageBox.information(
-            filters_window,
-            "Результат фильтрации",
-            "По выбранным критериям преступления не найдены."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(
+                filters_window,
+                "Результат фильтрации",
+                "По выбранным критериям преступления не найдены."
+            )
 
 def live_search(window, role, search_text):
     crimes = dbconnect.live_search(search_text)
@@ -1071,10 +1254,12 @@ def add_suspect_crime():
         success = dbconnect.set_suspect_crime(suspect_id, crime_id)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         crime_add_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #окно добавления преступления
 def open_add_crime():
@@ -1130,10 +1315,12 @@ def add_crime():
     success = dbconnect.set_crime(name, mini_description, description, date, status, crime_type, security, id_location)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         crime_add_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование преступления
 def edit_crime():
@@ -1160,10 +1347,12 @@ def edit_crime():
 
     success = dbconnect.update_crime(crime_id, name, mini_description, description, date, status, crime_type, security, id_location)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         crime_add_ui.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления УД
 def open_add_case():
@@ -1206,10 +1395,12 @@ def add_case():
     success = dbconnect.set_criminal_case(case_number, opening_date, closing_date, article, id_record, id_investigator, id_crime)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         case_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование УД
 def edit_case():
@@ -1243,10 +1434,12 @@ def edit_case():
 
     success = dbconnect.update_criminal_case(case_id, case_number, opening_date, closing_date, article, id_record, id_investigator, id_crime)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         case_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления протокола допроса
 def open_add_record():
@@ -1297,10 +1490,12 @@ def add_clue():
     success = dbconnect.set_clue(name, date, clue_type, description, id_clue)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         clue_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование улики
 def edit_clue():
@@ -1324,10 +1519,12 @@ def edit_clue():
 
     success = dbconnect.update_clue(clue_id, name, date, clue_type, description, id_crime)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         clue_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления преступника
 def open_add_suspect():
@@ -1361,10 +1558,12 @@ def add_suspect():
     success = dbconnect.set_suspect(full_name, img_url, birth_date, marks, status)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         suspect_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование преступника
 def edit_suspect():
@@ -1384,10 +1583,12 @@ def edit_suspect():
 
     success = dbconnect.update_suspect(suspect_id, full_name, img_url, birth_date, marks, status)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         suspect_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления места преступления
 def open_add_location():
@@ -1420,10 +1621,12 @@ def add_location():
     success = dbconnect.set_location(coordinates, address, district, object_type)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         location_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование свидетеля
 def edit_location():
@@ -1442,10 +1645,12 @@ def edit_location():
 
     success = dbconnect.update_location(location_id, coordinates, address, district, object_type)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         location_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления потерпевшего
 def open_add_victim():
@@ -1478,10 +1683,12 @@ def add_victim():
     success = dbconnect.set_victim(full_name, birth_date, severity, status)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         suspect_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование потерпевшего
 def edit_victim():
@@ -1500,10 +1707,12 @@ def edit_victim():
 
     success = dbconnect.update_victim(victim_id, full_name, birth_date, severity, status)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         victim_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно добавления свидетеля
 def open_add_witness():
@@ -1542,10 +1751,12 @@ def add_witness():
     success = dbconnect.set_witness(full_name, levels, stages)
 
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно добавили информацию")
         witness_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при добавлении информации")
 
 #редактирование свидетеля
 def edit_witness():
@@ -1563,10 +1774,12 @@ def edit_witness():
 
     success = dbconnect.update_witness(witness_id, full_name, levels, stages)
     if success:
-        QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(None, "Успешно", "Вы успешно обновили информацию")
         witness_window.close()
     else:
-        QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(None, "Ошибка", "Ошибка при обновлении информации")
 
 #окно преступления
 def open_crime_window(crime_id):
@@ -1607,40 +1820,46 @@ def open_protocol_window(crime_id):
     protocol_window.show()
 
 def soft_delete_card(crime_id):
-    answer = QMessageBox.question(
-            admin_window,
-            "Удаление преступления",
-            "Удалить преступление и связанные с ним данные?",
-            QMessageBox.StandardButton.Yes |
-            QMessageBox.StandardButton.No
-        )
+    if is_notification_enabled(current_user_id, "error"):
+        answer = QMessageBox.question(
+                admin_window,
+                "Удаление преступления",
+                "Удалить преступление и связанные с ним данные?",
+                QMessageBox.StandardButton.Yes |
+                QMessageBox.StandardButton.No
+            )
     
     if answer != QMessageBox.StandardButton.Yes:
         return
 
     if dbconnect.soft_delete(crime_id):
-        QMessageBox.information(admin_window, "Удаление", "Преступление успешно удалено.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(admin_window, "Удаление", "Преступление успешно удалено.")
         load_crime_card(admin_ui, "admin")
     else:
-        QMessageBox.critical(admin_window, "Ошибка", "Не удалось удалить преступление и связанные данные.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.critical(admin_window, "Ошибка", "Не удалось удалить преступление и связанные данные.")
 
 def restore_crime_card(crime_id):
-    answer = QMessageBox.question(
-            admin_window,
-            "восстановление преступления",
-            "восстановить преступление и связанные с ним данные?",
-            QMessageBox.StandardButton.Yes |
-            QMessageBox.StandardButton.No
-        )
+    if is_notification_enabled(current_user_id, "error"):
+        answer = QMessageBox.question(
+                admin_window,
+                "восстановление преступления",
+                "восстановить преступление и связанные с ним данные?",
+                QMessageBox.StandardButton.Yes |
+                QMessageBox.StandardButton.No
+            )
     
     if answer != QMessageBox.StandardButton.Yes:
         return
 
     if dbconnect.restore_crime_from_trash(crime_id):
-        QMessageBox.information(admin_window, "восстановление", "Преступление успешно восстановлено.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(admin_window, "восстановление", "Преступление успешно восстановлено.")
         load_crime_card(admin_ui, "admin")
     else:
-        QMessageBox.critical(admin_window, "Ошибка", "Не удалось восстановить преступление и связанные данные.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.critical(admin_window, "Ошибка", "Не удалось восстановить преступление и связанные данные.")
 
 
 #отображение карточки преступления
@@ -1901,11 +2120,12 @@ def open_user_by_role(user_id, username, role):
         investigator_ui.lbl_username.setText(username)
 
     else:
-        QMessageBox.warning(
-            None,
-            "Ошибка",
-            f"Неизвестная роль пользователя: {role}"
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                None,
+                "Ошибка",
+                f"Неизвестная роль пользователя: {role}"
+            )
         login_window.show()
 
 #авторизация пользователя
@@ -1918,7 +2138,8 @@ def authorization():
 
     if user:
         if user[5] == 1:
-            QMessageBox.warning(login_window,"Доступ запрещён", "Ваш аккаунт заблокирован.")
+            if is_notification_enabled(current_user_id, "error"):
+                QMessageBox.warning(login_window,"Доступ запрещён", "Ваш аккаунт заблокирован.")
             return
 
         current_user_id = user[0]
@@ -1946,7 +2167,8 @@ def forgot_password():
     if ok and login:
         dbconnect.create_reset_request(login)
 
-        QMessageBox.information(login_window, "Запрос отправлен", "Запрос на сброс пароля отправлен администратору.")
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(login_window, "Запрос отправлен", "Запрос на сброс пароля отправлен администратору.")
 
 #проверка на существование пользователя и корректность введенных данных
 def check_login(loginValue, passValue):
@@ -2005,30 +2227,33 @@ def registration():
         print('error')
 
 def delete_crime(crime_id, card):
-    answer = QMessageBox.question(
-        admin_window,
-        "Удаление преступления",
-        "Удалить преступление и связанные с ним данные?",
-        QMessageBox.StandardButton.Yes |
-        QMessageBox.StandardButton.No
-    )
+    if is_notification_enabled(current_user_id, "error"):
+        answer = QMessageBox.question(
+            admin_window,
+            "Удаление преступления",
+            "Удалить преступление и связанные с ним данные?",
+            QMessageBox.StandardButton.Yes |
+            QMessageBox.StandardButton.No
+        )
 
     if answer != QMessageBox.StandardButton.Yes:
         return
 
     if dbconnect.delete_crime(crime_id):
         card.deleteLater()
-        QMessageBox.information(
-            admin_window,
-            "Удаление",
-            "Преступление успешно удалено."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(
+                admin_window,
+                "Удаление",
+                "Преступление успешно удалено."
+            )
     else:
-        QMessageBox.critical(
-            admin_window,
-            "Ошибка",
-            "Не удалось удалить преступление и связанные данные."
-        )
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.critical(
+                admin_window,
+                "Ошибка",
+                "Не удалось удалить преступление и связанные данные."
+            )
 
 def open_login_dialog():
     global login_window, login_ui

@@ -15,10 +15,10 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QFont, QFontDatabase, QGradient, QIcon,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
-from PySide6.QtWidgets import (QApplication, QFrame, QHeaderView, QLabel,
-    QMainWindow, QMenuBar, QPushButton, QScrollArea,
-    QSizePolicy, QStatusBar, QTableView, QVBoxLayout,
-    QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHeaderView,
+    QLabel, QMainWindow, QMenuBar, QPushButton,
+    QScrollArea, QSizePolicy, QStatusBar, QTableView,
+    QVBoxLayout, QWidget)
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -55,7 +55,7 @@ class Ui_MainWindow(object):
         self.scrollArea.setWidgetResizable(True)
         self.scrollAreaWidgetContents = QWidget()
         self.scrollAreaWidgetContents.setObjectName(u"scrollAreaWidgetContents")
-        self.scrollAreaWidgetContents.setGeometry(QRect(0, -406, 745, 797))
+        self.scrollAreaWidgetContents.setGeometry(QRect(0, -808, 745, 1199))
         self.verticalLayout_2 = QVBoxLayout(self.scrollAreaWidgetContents)
         self.verticalLayout_2.setObjectName(u"verticalLayout_2")
         self.frame = QFrame(self.scrollAreaWidgetContents)
@@ -147,6 +147,63 @@ class Ui_MainWindow(object):
 
         self.verticalLayout_2.addWidget(self.pushButton_4)
 
+        self.label_9 = QLabel(self.scrollAreaWidgetContents)
+        self.label_9.setObjectName(u"label_9")
+        self.label_9.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.label_9.setStyleSheet(u"background-color: none;\n"
+"font-size: 16pt;")
+
+        self.verticalLayout_2.addWidget(self.label_9)
+
+        self.tableView_4 = QTableView(self.scrollAreaWidgetContents)
+        self.tableView_4.setObjectName(u"tableView_4")
+        sizePolicy1.setHeightForWidth(self.tableView_4.sizePolicy().hasHeightForWidth())
+        self.tableView_4.setSizePolicy(sizePolicy1)
+        self.tableView_4.setStyleSheet(u"background-color: rgba(0, 0, 0, 0.25);\n"
+"border-radius: 20px;")
+
+        self.verticalLayout_2.addWidget(self.tableView_4)
+
+        self.label_10 = QLabel(self.scrollAreaWidgetContents)
+        self.label_10.setObjectName(u"label_10")
+        self.label_10.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.label_10.setStyleSheet(u"background-color: none;\n"
+"font-size: 16pt;")
+
+        self.verticalLayout_2.addWidget(self.label_10)
+
+        self.checkBox = QCheckBox(self.scrollAreaWidgetContents)
+        self.checkBox.setObjectName(u"checkBox")
+
+        self.verticalLayout_2.addWidget(self.checkBox)
+
+        self.checkBox_2 = QCheckBox(self.scrollAreaWidgetContents)
+        self.checkBox_2.setObjectName(u"checkBox_2")
+
+        self.verticalLayout_2.addWidget(self.checkBox_2)
+
+        self.checkBox_3 = QCheckBox(self.scrollAreaWidgetContents)
+        self.checkBox_3.setObjectName(u"checkBox_3")
+
+        self.verticalLayout_2.addWidget(self.checkBox_3)
+
+        self.checkBox_4 = QCheckBox(self.scrollAreaWidgetContents)
+        self.checkBox_4.setObjectName(u"checkBox_4")
+
+        self.verticalLayout_2.addWidget(self.checkBox_4)
+
+        self.pushButton_5 = QPushButton(self.scrollAreaWidgetContents)
+        self.pushButton_5.setObjectName(u"pushButton_5")
+        sizePolicy.setHeightForWidth(self.pushButton_5.sizePolicy().hasHeightForWidth())
+        self.pushButton_5.setSizePolicy(sizePolicy)
+        self.pushButton_5.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.pushButton_5.setStyleSheet(u"border-radius: 10px;\n"
+"background-color: #3D0A0A;\n"
+"padding: 5px;\n"
+"color: #FFE5E5;")
+
+        self.verticalLayout_2.addWidget(self.pushButton_5)
+
         self.scrollArea.setWidget(self.scrollAreaWidgetContents)
         MainWindow.setCentralWidget(self.centralwidget)
         self.menubar = QMenuBar(MainWindow)
@@ -171,5 +228,12 @@ class Ui_MainWindow(object):
         self.label_7.setText(QCoreApplication.translate("MainWindow", u"\u041d\u0430\u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 \u0440\u043e\u043b\u0438 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f:", None))
         self.label_8.setText(QCoreApplication.translate("MainWindow", u"\u0412\u0441\u0435 \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0438:", None))
         self.pushButton_4.setText(QCoreApplication.translate("MainWindow", u"\u042d\u043a\u0441\u043f\u043e\u0440\u0442 \u0434\u0430\u043d\u043d\u044b\u0445 \u043e \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f\u0445", None))
+        self.label_9.setText(QCoreApplication.translate("MainWindow", u"\u0411\u0438\u0437\u043d\u0435\u0441-\u043f\u0440\u043e\u0446\u0435\u0441\u0441\u044b:", None))
+        self.label_10.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f:", None))
+        self.checkBox.setText(QCoreApplication.translate("MainWindow", u"\u0421\u0438\u0441\u0442\u0435\u043c\u043d\u044b\u0435 \u0443\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f", None))
+        self.checkBox_2.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f \u043e\u0431 \u043e\u0448\u0438\u0431\u043a\u0430\u0445", None))
+        self.checkBox_3.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f \u043e\u0431 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0438 \u0434\u0430\u043d\u043d\u044b\u0445", None))
+        self.checkBox_4.setText(QCoreApplication.translate("MainWindow", u"\u0423\u0432\u0435\u0434\u043e\u043c\u043b\u0435\u043d\u0438\u044f API", None))
+        self.pushButton_5.setText(QCoreApplication.translate("MainWindow", u"\u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c", None))
     # retranslateUi
 

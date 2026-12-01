@@ -11,10 +11,76 @@ def get_db_connection():
         database = 'criminal_komi'
     )
 
-def get_user_id_by_login(login):
-
+def get_processes():
     conn = None
 
+    try:
+        conn = get_db_connection()
+
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT id, name, business_status
+                FROM crime
+                ORDER BY id
+            """)
+
+            return cursor.fetchall()
+
+    except Exception as e:
+        print(f"Ошибка получения процессов: {e}")
+        return []
+
+    finally:
+        if conn:
+            conn.close()
+
+def change_status(crime_id, new_status):
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+
+            cursor.execute("""
+                SELECT business_status
+                FROM crime
+                WHERE id = %s
+            """, (crime_id,))
+
+            result = cursor.fetchone()
+
+            if not result:
+                return False, "Процесс не найден"
+
+            current_status = result[0]
+
+            allowed = {
+                "Новый": ["В работе"],
+                "В работе": ["Завершён"],
+                "Завершён": []
+            }
+
+            if new_status not in allowed.get(current_status, []):
+                return False, f"Нельзя перейти из «{current_status}» в «{new_status}»"
+
+            cursor.execute("""
+                UPDATE crime
+                SET business_status = %s
+                WHERE id = %s
+            """, (new_status, crime_id))
+
+            conn.commit()
+
+            return True, "Статус изменён"
+
+    except Exception as e:
+        conn.rollback()
+        print(e)
+        return False, "Ошибка"
+
+    finally:
+        conn.close()
+
+def get_user_id_by_login(login):
     try:
         conn = get_db_connection()
 
