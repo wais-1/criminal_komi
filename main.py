@@ -18,6 +18,8 @@ from password_utils import hash_password
 from cache import get_cache, save_cache
 from cache import cleanup_cache
 
+import time
+
 from export import (
     export_csv,
     export_excel,
@@ -54,6 +56,7 @@ from UI.InvAccount import Ui_MainWindow as InvAccount
 from UI.AuthWindow import Ui_Dialog as AuthWindow
 from UI.ChooseRole import Ui_Dialog as ChooseRole
 from UI.ExportWindow import Ui_Dialog as ExportWindow
+from UI.ApiWindow import Ui_MainWindow as ApiWindow
 from PySide6.QtCore import QDate
 
 from typing import Optional, Tuple
@@ -62,6 +65,7 @@ import logging
 from password_utils import verify_password
 from totp_auth import create_totp, verify_totp
 from recover_codes import generate_recovery_codes
+from secret_manager import decrypt_secret, encrypt_secret
 
 admin_ui = None
 user_ui = None
@@ -237,6 +241,251 @@ def open_cart_window():
     load_crime_card_in_trash(cart_ui, "cart")
 
     cart_window.show()
+
+def open_api_window():
+    global api_window, api_ui
+    
+    api_window = QMainWindow()
+    api_ui = ApiWindow()
+    api_ui.setupUi(api_window)
+
+    api_ui.pushButton_3.clicked.connect(save_api_settings)
+    api_ui.pushButton_2.clicked.connect(test_api_connection)
+
+    load_api_settings()
+
+    api_window.show()
+
+def test_api_connection():
+    try:
+        settings = dbconnect.get_api_settings("DaData")
+
+        if not settings:
+            if is_notification_enabled(current_user_id, "error"):
+                QMessageBox.warning(
+                    api_window,
+                    "Проверка соединения",
+                    "Настройки DaData не найдены."
+                )
+            return
+
+        url = settings[2]
+        timeout = settings[3]
+
+        token = decrypt_secret(settings[5])
+        secret = decrypt_secret(settings[6])
+
+        headers = {
+            "Authorization": f"Token {token}",
+            "X-Secret": secret
+        }
+
+        response = requests.get(
+            "https://cleaner.dadata.ru",
+            headers=headers,
+            timeout=timeout
+        )
+
+        if response.status_code < 500:
+            if is_notification_enabled(current_user_id, "error"):
+                QMessageBox.information(
+                    api_window,
+                    "Проверка соединения",
+                    f"Соединение успешно.\n"
+                    f"HTTP-код: {response.status_code}"
+                )
+
+        else:
+            if is_notification_enabled(current_user_id, "error"):
+                QMessageBox.warning(
+                    api_window,
+                    "Проверка соединения",
+                    f"Сервер недоступен.\n"
+                    f"HTTP-код: {response.status_code}"
+                )
+
+    except requests.Timeout:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                api_window,
+                "Проверка соединения",
+                "Превышено время ожидания ответа."
+            )
+
+    except requests.RequestException as e:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.critical(
+                api_window,
+                "Проверка соединения",
+                f"Ошибка соединения:\n{e}"
+            )
+
+def send_dadata_request(address):
+    settings = dbconnect.get_api_settings("DaData")
+
+    if not settings:
+        return None
+
+    url = settings[2]
+    timeout = settings[3]
+    retry_count = settings[4]
+
+    token = decrypt_secret(settings[5])
+    secret = decrypt_secret(settings[6])
+
+    headers = {
+        "Authorization": f"Token {token}",
+        "X-Secret": secret,
+        "Content-Type": "application/json"
+    }
+
+    data = [address]
+
+    for attempt in range(1, retry_count + 1):
+
+        try:
+            print(
+                f"Запрос DaData: попытка {attempt}/{retry_count}"
+            )
+
+            response = requests.post(
+                url,
+                headers=headers,
+                json=data,
+                timeout=timeout
+            )
+
+            if response.status_code == 200:
+                return response.json()
+
+            if response.status_code == 429:
+                print("Превышен лимит запросов DaData.")
+
+            elif response.status_code >= 500:
+                print(
+                    f"Ошибка сервера DaData: "
+                    f"{response.status_code}"
+                )
+
+            else:
+                print(
+                    f"Ошибка DaData: "
+                    f"{response.status_code}"
+                )
+
+        except requests.Timeout:
+            print(
+                f"Таймаут DaData "
+                f"(попытка {attempt}/{retry_count})"
+            )
+
+        except requests.RequestException as e:
+            print(
+                f"Ошибка соединения DaData: {e}"
+            )
+
+        if attempt < retry_count:
+            time.sleep(1)
+
+    return None
+
+def get_dadata_config():
+    settings = dbconnect.get_api_settings("DaData")
+
+    if not settings:
+        raise Exception("Настройки DaData не найдены")
+
+    return {
+        "url": settings[2],
+        "timeout": settings[3],
+        "retry_count": settings[4],
+        "token": decrypt_secret(settings[5]),
+        "secret": decrypt_secret(settings[6])
+    }
+
+def save_api_settings():
+    url = api_ui.lineEdit.text().strip()
+
+    timeout = api_ui.spinBox.value()
+
+    retry_count = api_ui.spinBox_2.value()
+
+    token = api_ui.lineEdit_2.text().strip()
+
+    secret = api_ui.lineEdit_3.text().strip()
+
+    if not url:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                api_window,
+                "Настройки API",
+                "Введите URL API."
+            )
+        return
+
+    if timeout <= 0:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.warning(
+                api_window,
+                "Настройки API",
+                "Таймаут должен быть больше 0."
+            )
+        return
+
+    encrypted_token = encrypt_secret(token)
+    encrypted_secret = encrypt_secret(secret)
+
+    success = dbconnect.save_api_settings(
+        "DaData",
+        url,
+        timeout,
+        retry_count,
+        encrypted_token,
+        encrypted_secret
+    )
+
+    if success:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.information(
+                api_window,
+                "Настройки API",
+                "Настройки успешно сохранены."
+            )
+    else:
+        if is_notification_enabled(current_user_id, "error"):
+            QMessageBox.critical(
+                api_window,
+                "Настройки API",
+                "Не удалось сохранить настройки."
+            )
+
+def load_api_settings():
+    settings = dbconnect.get_api_settings("DaData")
+
+    if not settings:
+        return
+
+    api_id = settings[0]
+    api_name = settings[1]
+    url = settings[2]
+    timeout = settings[3]
+    retry_count = settings[4]
+    encrypted_token = settings[5]
+    encrypted_secret = settings[6]
+
+    api_ui.lineEdit.setText(url)
+
+    api_ui.spinBox.setValue(timeout)
+
+    api_ui.spinBox_2.setValue(retry_count)
+
+    api_ui.lineEdit_2.setText(
+        decrypt_secret(encrypted_token)
+    )
+
+    api_ui.lineEdit_3.setText(
+        decrypt_secret(encrypted_secret)
+    )
 
 def open_export_window():
     global export_window, export_ui
@@ -520,6 +769,7 @@ def open_admin_acc():
     admin_acc_ui.pushButton_3.clicked.connect(lambda: open_totp_window(current_user_id))
     admin_acc_ui.pushButton_2.clicked.connect(lambda: admin_acc_window.close())
     admin_acc_ui.pushButton_4.clicked.connect(open_export_window)
+    admin_acc_ui.pushButton_6.clicked.connect(open_api_window)
     load_reset_requests()
     load_roles_requests()
     load_all_users()

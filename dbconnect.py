@@ -11,9 +11,85 @@ def get_db_connection():
         database = 'criminal_komi'
     )
 
-def get_processes():
-    conn = None
+def save_api_settings(api_name, url, timeout, retry_count, token_encrypted, secret_encrypted):
+    try:
+        conn = get_db_connection()
 
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO api_settings
+                (
+                    api_name,
+                    url,
+                    timeout,
+                    retry_count,
+                    token_encrypted,
+                    secret_encrypted
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+
+                ON DUPLICATE KEY UPDATE
+                    url = VALUES(url),
+                    timeout = VALUES(timeout),
+                    retry_count = VALUES(retry_count),
+                    token_encrypted = VALUES(token_encrypted),
+                    secret_encrypted = VALUES(secret_encrypted),
+                    updated_at = NOW()
+            """, (
+                api_name,
+                url,
+                timeout,
+                retry_count,
+                token_encrypted,
+                secret_encrypted
+            ))
+
+        conn.commit()
+
+        return True
+
+    except Exception as e:
+        if conn:
+            conn.rollback()
+
+        print(f"Ошибка сохранения настроек API: {e}")
+
+        return False
+
+    finally:
+        if conn:
+            conn.close()
+
+def get_api_settings(api_name):
+    try:
+        conn = get_db_connection()
+
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    id,
+                    api_name,
+                    url,
+                    timeout,
+                    retry_count,
+                    token_encrypted,
+                    secret_encrypted,
+                    updated_at
+                FROM api_settings
+                WHERE api_name = %s
+            """, (api_name,))
+
+            return cursor.fetchone()
+
+    except Exception as e:
+        print(f"Ошибка получения настроек API: {e}")
+        return None
+
+    finally:
+        if conn:
+            conn.close()
+
+def get_processes():
     try:
         conn = get_db_connection()
 
