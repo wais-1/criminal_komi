@@ -88,7 +88,7 @@ border: none;</string>
        <x>0</x>
        <y>0</y>
        <width>745</width>
-       <height>1303</height>
+       <height>1339</height>
       </rect>
      </property>
      <layout class="QVBoxLayout" name="verticalLayout_2">
@@ -183,6 +183,28 @@ color: #FFE5E5;</string>
            </property>
            <property name="text">
             <string>Импорт из CSV</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_backup">
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+           <property name="cursor">
+            <cursorShape>PointingHandCursor</cursorShape>
+           </property>
+           <property name="styleSheet">
+            <string notr="true">border-radius: 10px;
+background-color: #3D0A0A;
+padding: 5px;
+color: #FFE5E5;</string>
+           </property>
+           <property name="text">
+            <string>Создать резервную копию</string>
            </property>
           </widget>
          </item>

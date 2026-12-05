@@ -2,6 +2,7 @@ import pymysql
 import re
 from password_utils import hash_password
 from recover_codes import hash_recovery_code, verify_recovery_code
+from query_profiler import profile_query
 def get_db_connection():
     return pymysql.connect(
         host = 'localhost',
@@ -11,8 +12,58 @@ def get_db_connection():
         database = 'criminal_komi'
     )
 
+def get_db_config():
+    return {
+        "host": "localhost",
+        "port": 8889,
+        "user": "root",
+        "password": "root",
+        "database": "criminal_komi"
+    }
+
 
 import json
+
+def import_crimes_to_db(rows, conn):
+    cursor = conn.cursor()
+    imported_count = 0
+
+    try:
+        sql = """
+            INSERT INTO crime (
+                name,
+                mini_description,
+                description,
+                date,
+                status,
+                type,
+                security_level
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """
+
+        for row in rows:
+            cursor.execute(sql, (
+                row["name"],
+                row["mini_description"],
+                row["description"],
+                row["date"],
+                row["status"],
+                row["type"],
+                row["security_level"]
+            ))
+
+            imported_count += 1
+
+        conn.commit()
+        return True, imported_count
+
+    except Exception as e:
+        conn.rollback()
+        return False, str(e)
+
+    finally:
+        cursor.close()
 
 def cleanup_old_audit_logs(days=90):
     conn = get_db_connection()
@@ -542,6 +593,7 @@ def save_totp_secret(user_id, secret):
     finally:
         conn.close()
 
+@profile_query
 #получение карточки преступления для отображения
 def get_crime_card():
     try:

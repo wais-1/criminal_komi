@@ -12,6 +12,7 @@ from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QPushButton, QFileDialog
 from PySide6.QtGui import QStandardItemModel, QStandardItem
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QShortcut, QKeySequence
 
 import os
 import requests
@@ -22,6 +23,8 @@ from password_utils import hash_password
 from cache import get_cache, save_cache
 from cache import cleanup_cache
 from logger_config import app_logger
+from csv_import import read_and_validate_csv
+import backup
 
 import time
 
@@ -84,6 +87,42 @@ investigator_ui = None
 current_language = "ru"
 
 load_dotenv()
+
+
+def create_database_backup():
+    folder = QFileDialog.getExistingDirectory(
+        admin_acc_window,
+        "Выберите папку для резервной копии"
+    )
+
+    if not folder:
+        return
+
+    success, result = backup.create_backup(folder)
+
+    if success:
+        QMessageBox.information(
+            admin_acc_window,
+            "Резервное копирование",
+            "Резервная копия успешно создана:\n\n"
+            + result
+        )
+
+        app_logger.info(
+            "Создана резервная копия базы данных"
+        )
+
+    else:
+        QMessageBox.critical(
+            admin_acc_window,
+            "Ошибка резервного копирования",
+            str(result)
+        )
+
+        app_logger.error(
+            f"Ошибка создания резервной копии: {result}"
+        )
+
 
 def run_scheduled_cleanup():
     deleted = dbconnect.cleanup_old_audit_logs(
@@ -875,6 +914,8 @@ def open_admin_acc():
     admin_acc_ui.pushButton_4.clicked.connect(open_export_window)
     admin_acc_ui.pushButton_6.clicked.connect(open_api_window)
     admin_acc_ui.pushButton_7.clicked.connect(open_event_log)
+    admin_acc_ui.pushButton_8.clicked.connect(import_csv)
+    admin_acc_ui.pushButton_backup.clicked.connect(create_database_backup)
     load_reset_requests()
     load_roles_requests()
     load_all_users()
@@ -1376,6 +1417,7 @@ def open_admin_window():
     )  
 
     load_crime_card(admin_ui, "admin")
+    setup_shortcuts(admin_window)
     admin_window.show()
 
 def change_lang(index, window):
@@ -1448,6 +1490,7 @@ def open_user_window():
     )  
     
     load_crime_card(user_ui, "user")
+    setup_shortcuts(user_window)
     user_window.show()
 
 #открытие окна следака
@@ -1482,6 +1525,7 @@ def open_investigator_window():
     )      
 
     load_crime_card(investigator_ui, "investigator")
+    setup_shortcuts(investigator_window)
     investigator_window.show()
 
 #открытие окна фильтров
@@ -2682,6 +2726,7 @@ def open_guest_window():
     guest_ui.setupUi(guest_window)
     load_crime_card(guest_ui, "guest")
     guest_ui.pushButton.clicked.connect(open_login_dialog)
+    setup_shortcuts(guest_window)
 
     guest_window.show()
 
@@ -3245,6 +3290,211 @@ def clear_log_file(filename):
                 pass
 
         return False
+
+
+
+def import_csv(_checked=False):
+    # 1. Выбор CSV-файла
+    filepath, _ = QFileDialog.getOpenFileName(
+        admin_acc_window,
+        "Выберите CSV-файл",
+        "",
+        "CSV-файлы (*.csv)"
+    )
+
+    if not filepath:
+        return
+
+    # 2. Проверка CSV
+    valid_rows, errors = read_and_validate_csv(filepath)
+
+    if errors:
+        error_text = "\n".join(errors[:30])
+
+        if len(errors) > 30:
+            error_text += (
+                f"\n... и ещё {len(errors) - 30} ошибок"
+            )
+
+        QMessageBox.warning(
+            admin_acc_window,
+            "Ошибки CSV",
+            f"Найдено ошибок: {len(errors)}\n\n"
+            f"{error_text}"
+        )
+
+    if not valid_rows:
+        QMessageBox.information(
+            admin_acc_window,
+            "Импорт",
+            "Нет корректных записей для импорта."
+        )
+        return
+
+    # 3. Проверка значений ENUM
+    allowed_statuses = {
+        "открыто",
+        "закрыто",
+        "приостановлено"
+    }
+
+    allowed_types = {
+        "против личности",
+        "против собственности",
+        "в сфере экономики",
+        "против общественной деятельности",
+        "против здоровья населения",
+        "киберпреступления",
+        "государственные и должностные",
+        "военные преступления"
+    }
+
+    allowed_security_levels = {
+        "особой важности",
+        "совершенно секретно",
+        "секретно",
+        "для служебного пользования",
+        "несекретно"
+    }
+
+    enum_errors = []
+
+    for index, row in enumerate(valid_rows, start=2):
+
+        if row["status"] not in allowed_statuses:
+            enum_errors.append(
+                f"Строка {index}: недопустимый статус "
+                f"'{row['status']}'"
+            )
+
+        if row["type"] not in allowed_types:
+            enum_errors.append(
+                f"Строка {index}: недопустимый тип "
+                f"'{row['type']}'"
+            )
+
+        if row["security_level"] not in allowed_security_levels:
+            enum_errors.append(
+                f"Строка {index}: недопустимый уровень "
+                f"'{row['security_level']}'"
+            )
+
+    if enum_errors:
+        QMessageBox.warning(
+            admin_acc_window,
+            "Ошибки ENUM",
+            "\n".join(enum_errors[:30])
+        )
+        return
+
+    # 4. Подтверждение импорта
+    answer = QMessageBox.question(
+        admin_acc_window,
+        "Подтверждение импорта",
+        f"Будет добавлено записей: {len(valid_rows)}.\n"
+        "Продолжить?",
+        QMessageBox.StandardButton.Yes |
+        QMessageBox.StandardButton.No
+    )
+
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+
+    # 5. Сохранение в MySQL
+    conn = None
+    cursor = None
+
+    try:
+        conn = dbconnect.get_db_connection()
+
+        if conn is None:
+            raise Exception("Не удалось подключиться к MySQL.")
+
+        cursor = conn.cursor()
+
+        sql = """
+            INSERT INTO crime (
+                name,
+                mini_description,
+                description,
+                date,
+                status,
+                type,
+                security_level
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """
+
+        imported_count = 0
+
+        for row in valid_rows:
+            cursor.execute(sql, (
+                row["name"],
+                row["mini_description"],
+                row["description"],
+                row["date"],
+                row["status"],
+                row["type"],
+                row["security_level"]
+            ))
+
+            imported_count += 1
+
+        conn.commit()
+
+        QMessageBox.information(
+            admin_acc_window,
+            "Импорт завершён",
+            f"Успешно импортировано записей: "
+            f"{imported_count}"
+        )
+
+        # Здесь нужно вызвать функцию обновления
+        # таблицы преступлений в приложении.
+
+    except Exception as e:
+        if conn:
+            conn.rollback()
+
+        QMessageBox.critical(
+            admin_acc_window,
+            "Ошибка импорта",
+            f"Не удалось сохранить данные в БД:\n{str(e)}"
+        )
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if conn:
+            conn.close()
+
+def setup_shortcuts(window):
+    shortcuts = []
+
+    # Ctrl + I — импорт
+    shortcut_import = QShortcut(QKeySequence("Ctrl+I"), window)
+    shortcut_import.activated.connect(
+        lambda: import_csv()
+    )
+    shortcuts.append(shortcut_import)
+
+    # Ctrl + E — экспорт
+    shortcut_export = QShortcut(QKeySequence("Ctrl+E"), window)
+    shortcut_export.activated.connect(
+        lambda: open_export_window()
+    )
+    shortcuts.append(shortcut_export)
+
+    # Ctrl + R — обновление кеша
+    shortcut_cache = QShortcut(QKeySequence("Ctrl+R"), window)
+    shortcut_cache.activated.connect(
+        lambda: cleanup_cache()
+    )
+    shortcuts.append(shortcut_cache)
+
+    # Сохраняем ссылки, чтобы сочетания не удалились сборщиком мусора
+    window.shortcuts = shortcuts
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)
