@@ -1,13 +1,17 @@
 import sys
+import csv
 
 import dbconnect
 from translate import translations
+from datetime import datetime
+from openpyxl import Workbook
 
 from PySide6.QtWidgets import QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QSizePolicy, QMessageBox
 from PySide6.QtWidgets import QLabel, QInputDialog
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import QPushButton, QFileDialog
 from PySide6.QtGui import QStandardItemModel, QStandardItem
+from PySide6.QtCore import QTimer
 
 import os
 import requests
@@ -17,6 +21,7 @@ import secrets
 from password_utils import hash_password
 from cache import get_cache, save_cache
 from cache import cleanup_cache
+from logger_config import app_logger
 
 import time
 
@@ -57,6 +62,7 @@ from UI.AuthWindow import Ui_Dialog as AuthWindow
 from UI.ChooseRole import Ui_Dialog as ChooseRole
 from UI.ExportWindow import Ui_Dialog as ExportWindow
 from UI.ApiWindow import Ui_MainWindow as ApiWindow
+from UI.EventLog import Ui_MainWindow as EventLog
 from PySide6.QtCore import QDate
 
 from typing import Optional, Tuple
@@ -67,6 +73,10 @@ from totp_auth import create_totp, verify_totp
 from recover_codes import generate_recovery_codes
 from secret_manager import decrypt_secret, encrypt_secret
 
+LOG_TTL_DAYS = 30
+AUDIT_TTL_DAYS = 90
+DADATA_CACHE_TTL = 3600
+
 admin_ui = None
 user_ui = None
 investigator_ui = None
@@ -74,6 +84,15 @@ investigator_ui = None
 current_language = "ru"
 
 load_dotenv()
+
+def run_scheduled_cleanup():
+    deleted = dbconnect.cleanup_old_audit_logs(
+        AUDIT_TTL_DAYS
+    )
+
+    app_logger.info(
+        f"Автоматическая очистка аудита. Удалено записей: {deleted}"
+    )
 
 #получение апи ключей дадата
 DADATA_API_KEY = os.getenv("DADATA_API_KEY")
@@ -537,12 +556,34 @@ def export_users():
         )
 
         if filename:
+            try:
+                export_pdf(
+                    filename,
+                    headers,
+                    data
+                )
 
-            export_pdf(
-                filename,
-                headers,
-                data
-            )
+                log_user_action(
+                    action="Экспорт данных в PDF",
+                    entity="users",
+                    details={
+                        "filename": filename,
+                        "records_count": len(data),
+                        "format": "PDF"
+                    }
+                )
+
+                app_logger.info("Экспорт данных в PDF успешно выполнен")
+
+            except Exception:
+                app_logger.exception("Ошибка при экспорте данных в PDF")
+
+                if is_notification_enabled(current_user_id, "error"):
+                    QMessageBox.warning(
+                        export_window,
+                        "Ошибка",
+                        "Не удалось выполнить экспорт в PDF"
+                    )
 
     # CSV
     elif export_ui.radioButton.isChecked():
@@ -555,12 +596,33 @@ def export_users():
         )
 
         if filename:
+            try:
+                export_csv(
+                    filename,
+                    headers,
+                    data
+                )
+                log_user_action(
+                    action="Экспорт данных в CSV",
+                    entity="users",
+                    details={
+                        "filename": filename,
+                        "records_count": len(data),
+                        "format": "CSV"
+                    }
+                )
 
-            export_csv(
-                filename,
-                headers,
-                data
-            )
+                app_logger.info("Экспорт данных в CSV успешно выполнен")
+
+            except Exception:
+                app_logger.exception("Ошибка при экспорте данных в CSV")
+
+                if is_notification_enabled(current_user_id, "error"):
+                    QMessageBox.warning(
+                        export_window,
+                        "Ошибка",
+                        "Не удалось выполнить экспорт в CSV"
+                    )
 
     # JSON
     elif export_ui.radioButton_3.isChecked():
@@ -573,12 +635,33 @@ def export_users():
         )
 
         if filename:
+            try:
+                export_json(
+                    filename,
+                    headers,
+                    data
+                )
+                log_user_action(
+                    action="Экспорт данных в JSON",
+                    entity="users",
+                    details={
+                        "filename": filename,
+                        "records_count": len(data),
+                        "format": "JSON"
+                    }
+                )
 
-            export_json(
-                filename,
-                headers,
-                data
-            )
+                app_logger.info("Экспорт данных в JSON успешно выполнен")
+
+            except Exception:
+                app_logger.exception("Ошибка при экспорте данных в JSON")
+
+                if is_notification_enabled(current_user_id, "error"):
+                    QMessageBox.warning(
+                        export_window,
+                        "Ошибка",
+                        "Не удалось выполнить экспорт в JSON"
+                    )
 
     # Excel
     elif export_ui.radioButton_2.isChecked():
@@ -591,12 +674,33 @@ def export_users():
         )
 
         if filename:
+            try:
+                export_excel(
+                    filename,
+                    headers,
+                    data
+                )
+                log_user_action(
+                    action="Экспорт данных в Excel",
+                    entity="users",
+                    details={
+                        "filename": filename,
+                        "records_count": len(data),
+                        "format": "Excel"
+                    }
+                )
 
-            export_excel(
-                filename,
-                headers,
-                data
-            )
+                app_logger.info("Экспорт данных в Excel успешно выполнен")
+
+            except Exception:
+                app_logger.exception("Ошибка при экспорте данных в Excel")
+
+                if is_notification_enabled(current_user_id, "error"):
+                    QMessageBox.warning(
+                        export_window,
+                        "Ошибка",
+                        "Не удалось выполнить экспорт в Excel"
+                    )
 
     else:
 
@@ -770,6 +874,7 @@ def open_admin_acc():
     admin_acc_ui.pushButton_2.clicked.connect(lambda: admin_acc_window.close())
     admin_acc_ui.pushButton_4.clicked.connect(open_export_window)
     admin_acc_ui.pushButton_6.clicked.connect(open_api_window)
+    admin_acc_ui.pushButton_7.clicked.connect(open_event_log)
     load_reset_requests()
     load_roles_requests()
     load_all_users()
@@ -926,6 +1031,14 @@ def change_process_status(window, process_id, new_status):
     success, message = dbconnect.change_status(process_id, new_status)
 
     if success:
+        log_user_action(
+            action="Изменение статуса процесса",
+            entity="crime",
+            entity_id=process_id,
+            details={
+                "new_status": new_status
+            }
+        )
         load_business_status(window)
     else:
         if is_notification_enabled(current_user_id, "error"):
@@ -963,39 +1076,68 @@ def load_all_users():
     admin_acc_ui.tableView_3.resizeColumnsToContents()
 
 def block_user(user_id):
+    conn = None
     try:
         conn = dbconnect.get_db_connection()
 
         with conn.cursor() as cursor:
             cursor.execute("""
-                UPDATE user
+                UPDATE `user`
                 SET is_blocked = 1
                 WHERE id = %s
-            """, (user_id))
+            """, (user_id,))
+
             conn.commit()
-            return True
+
+        log_user_action(
+            action="Блокировка пользователя",
+            entity="user",
+            entity_id=user_id,
+            details={"status": "Заблокирован"}
+        )
+
+        return True
+
     except Exception as e:
-        print("error:", e)
+        if conn:
+            conn.rollback()
+        app_logger.exception("Ошибка при блокировке пользователя")
         return False
+
     finally:
         if conn:
             conn.close()
 
+
 def unblock_user(user_id):
+    conn = None
     try:
         conn = dbconnect.get_db_connection()
 
         with conn.cursor() as cursor:
             cursor.execute("""
-                UPDATE user
+                UPDATE `user`
                 SET is_blocked = 0
                 WHERE id = %s
-            """, (user_id))
+            """, (user_id,))
+
             conn.commit()
-            return True
+
+        log_user_action(
+            action="Разблокировка пользователя",
+            entity="user",
+            entity_id=user_id,
+            details={"status": "Разблокирован"}
+        )
+
+        return True
+
     except Exception as e:
-        print("error:", e)
+        if conn:
+            conn.rollback()
+        app_logger.exception("Ошибка при разблокировке пользователя")
         return False
+
     finally:
         if conn:
             conn.close()
@@ -1088,6 +1230,16 @@ def approve_role(user_id, request_id, role_id):
     if dbconnect.approve_role_request(user_id, request_id, role_id):
         if is_notification_enabled(current_user_id, "error"):
             QMessageBox.information(admin_window, "Успех", f"Роль пользователя назначена")
+        log_user_action(
+            action="Изменение роли пользователя",
+            entity="user",
+            entity_id=user_id,
+            details={
+                "role_id": role_id,
+                "request_id": request_id
+            }
+        )
+        
         load_roles_requests()
     else:
         if is_notification_enabled(current_user_id, "error"):
@@ -2533,8 +2685,576 @@ def open_guest_window():
 
     guest_window.show()
 
+def open_event_log():
+    global event_log_window, event_log_ui
+    global event_log_records
+
+    event_log_window = QMainWindow()
+    event_log_ui = EventLog()
+    event_log_ui.setupUi(event_log_window)
+
+    event_log_records = []
+
+    # Заполняем списки
+    event_log_ui.comboBox_log_type.clear()
+    event_log_ui.comboBox_log_type.addItem("Все журналы", "all")
+    event_log_ui.comboBox_log_type.addItem("Журнал приложения", "app")
+    event_log_ui.comboBox_log_type.addItem("Журнал DaData", "dadata")
+    event_log_ui.comboBox_log_type.addItem(
+        "Журнал действий пользователей", "audit"
+    )
+
+    event_log_ui.comboBox_level.clear()
+    event_log_ui.comboBox_level.addItem("Все уровни", "all")
+    event_log_ui.comboBox_level.addItem("INFO", "INFO")
+    event_log_ui.comboBox_level.addItem("WARNING", "WARNING")
+    event_log_ui.comboBox_level.addItem("ERROR", "ERROR")
+    event_log_ui.comboBox_level.addItem("CRITICAL", "CRITICAL")
+
+    today = QDate.currentDate()
+    event_log_ui.dateEdit_end.setDate(today)
+    event_log_ui.dateEdit_start.setDate(today.addDays(-30))
+
+    connect_event_log_signals()
+
+    load_event_logs()
+
+    event_log_ui.pushButton_csv.clicked.connect(export_event_logs_csv)
+    event_log_ui.pushButton_excel.clicked.connect(export_event_logs_excel)
+    event_log_ui.pushButton_clear.clicked.connect(clear_event_logs)
+
+    event_log_ui.pushButton_csv_2.clicked.connect(
+    update_log_sizes
+    )
+
+    update_log_sizes()
+
+    event_log_window.show()
+
+def clear_event_logs():
+    selected_type = event_log_ui.comboBox_log_type.currentText()
+
+    if selected_type == "Журнал действий пользователей":
+        QMessageBox.information(
+            event_log_window,
+            "Очистка",
+            "История действий пользователей хранится в базе данных "
+            "и не очищается этой кнопкой."
+        )
+        return
+
+    reply = QMessageBox.question(
+        event_log_window,
+        "Подтверждение",
+        "Вы действительно хотите очистить выбранные технические журналы?",
+        QMessageBox.Yes | QMessageBox.No,
+        QMessageBox.No
+    )
+
+    if reply != QMessageBox.Yes:
+        return
+
+    files_to_clear = []
+
+    if selected_type in ("Все журналы", "Журнал приложения"):
+        files_to_clear.append("logs/app.log")
+
+    if selected_type in ("Все журналы", "Журнал DaData"):
+        files_to_clear.append("logs/dadata_api.log")
+
+    try:
+        for filename in files_to_clear:
+            os.makedirs(os.path.dirname(filename), exist_ok=True)
+
+            with open(filename, "w", encoding="utf-8"):
+                pass
+
+        app_logger.info("Технические журналы очищены")
+
+        QMessageBox.information(
+            event_log_window,
+            "Очистка",
+            "Выбранные технические журналы очищены."
+        )
+
+        load_event_logs()
+
+    except Exception:
+        app_logger.exception("Ошибка очистки журналов")
+
+        QMessageBox.critical(
+            event_log_window,
+            "Ошибка",
+            "Не удалось очистить журналы."
+        )
+
+def export_event_logs_csv():
+    filename, _ = QFileDialog.getSaveFileName(
+        event_log_window,
+        "Экспорт журнала",
+        "event_logs.csv",
+        "CSV (*.csv)"
+    )
+
+    if not filename:
+        return
+
+    try:
+        with open(filename, "w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.writer(file, delimiter=";")
+
+            writer.writerow([
+                "ID",
+                "Дата и время",
+                "Пользователь",
+                "Тип журнала",
+                "Уровень",
+                "Сообщение"
+            ])
+
+            for record in event_log_records:
+                writer.writerow([
+                    record["id"],
+                    record["date"].strftime("%d.%m.%Y %H:%M:%S"),
+                    record["user"],
+                    record["type"],
+                    record["level"],
+                    record["message"]
+                ])
+
+        app_logger.info("Экспорт журнала событий в CSV выполнен")
+
+        QMessageBox.information(
+            event_log_window,
+            "Экспорт",
+            "Журнал успешно экспортирован в CSV."
+        )
+
+    except Exception:
+        app_logger.exception("Ошибка экспорта журнала в CSV")
+        QMessageBox.critical(
+            event_log_window,
+            "Ошибка",
+            "Не удалось экспортировать журнал."
+        )
+
+def export_event_logs_excel():
+    filename, _ = QFileDialog.getSaveFileName(
+        event_log_window,
+        "Экспорт журнала",
+        "event_logs.xlsx",
+        "Excel (*.xlsx)"
+    )
+
+    if not filename:
+        return
+
+    try:
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Журнал событий"
+
+        sheet.append([
+            "ID",
+            "Дата и время",
+            "Пользователь",
+            "Тип журнала",
+            "Уровень",
+            "Сообщение"
+        ])
+
+        for record in event_log_records:
+            sheet.append([
+                record["id"],
+                record["date"].strftime("%d.%m.%Y %H:%M:%S"),
+                record["user"],
+                record["type"],
+                record["level"],
+                record["message"]
+            ])
+
+        workbook.save(filename)
+
+        app_logger.info("Экспорт журнала событий в Excel выполнен")
+
+        QMessageBox.information(
+            event_log_window,
+            "Экспорт",
+            "Журнал успешно экспортирован в Excel."
+        )
+
+    except Exception:
+        app_logger.exception("Ошибка экспорта журнала в Excel")
+        QMessageBox.critical(
+            event_log_window,
+            "Ошибка",
+            "Не удалось экспортировать журнал."
+        )
+
+
+def log_event(message, level="info", exc_info=False):
+    levels = {
+        "info": app_logger.info,
+        "warning": app_logger.warning,
+        "error": app_logger.error,
+        "critical": app_logger.critical
+    }
+
+    log_function = levels.get(level.lower(), app_logger.info)
+
+    if exc_info:
+        log_function(message, exc_info=True)
+    else:
+        log_function(message)
+
+
+def log_user_action(action, entity, entity_id=None, details=None):
+    try:
+        user_id = current_user_id
+
+        if user_id is None:
+            app_logger.warning("Действие без авторизованного пользователя")
+            return False
+
+        result = dbconnect.add_audit_log(
+            user_id=user_id,
+            action=action,
+            entity=entity,
+            entity_id=entity_id,
+            details=details
+        )
+
+        if result:
+            app_logger.info(
+                f"Пользователь {user_id}: {action}; "
+                f"объект: {entity}; ID: {entity_id}; "
+                f"детали: {details}"
+            )
+            return True
+
+        app_logger.error(f"Не удалось записать действие: {action}")
+        return False
+
+    except Exception:
+        app_logger.exception("Ошибка при записи действия пользователя")
+        return False
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+import os
+import json
+from datetime import datetime
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def read_log_file(filename, log_type):
+    records = []
+
+    filepath = os.path.join(BASE_DIR, filename)
+
+    if not os.path.isfile(filepath):
+        app_logger.error(f"Файл журнала не найден: {filepath}")
+        return records
+
+    try:
+        with open(filepath, "r", encoding="utf-8") as file:
+            for line_number, line in enumerate(file, start=1):
+                line = line.strip()
+
+                if not line:
+                    continue
+
+                # Поддержка JSON-формата app.log
+                if line.startswith("{"):
+                    try:
+                        data = json.loads(line)
+
+                        event_date = datetime.fromisoformat(data["time"])
+
+                        records.append({
+                            "id": "",
+                            "date": event_date,
+                            "user": "",
+                            "type": log_type,
+                            "level": data.get("level", "INFO").upper(),
+                            "message": data.get("message", "")
+                        })
+                        continue
+
+                    except (ValueError, KeyError, TypeError):
+                        app_logger.warning(
+                            f"Некорректная JSON-запись: {filepath}, строка {line_number}"
+                        )
+                        continue
+
+                # Поддержка формата:
+                # 2026-12-05 10:15:00,123 | INFO | Сообщение
+                parts = line.split(" | ", 2)
+
+                if len(parts) != 3:
+                    app_logger.warning(
+                        f"Неверный формат записи: {filepath}, строка {line_number}"
+                    )
+                    continue
+
+                date_text, level, message = parts
+
+                try:
+                    event_date = datetime.strptime(
+                        date_text.strip(),
+                        "%Y-%m-%d %H:%M:%S,%f"
+                    )
+                except ValueError:
+                    try:
+                        event_date = datetime.fromisoformat(date_text.strip())
+                    except ValueError:
+                        app_logger.warning(
+                            f"Некорректная дата в {filepath}, строка {line_number}"
+                        )
+                        continue
+
+                records.append({
+                    "id": "",
+                    "date": event_date,
+                    "user": "",
+                    "type": log_type,
+                    "level": level.strip().upper(),
+                    "message": message.strip()
+                })
+
+    except Exception:
+        app_logger.exception(f"Ошибка чтения файла: {filepath}")
+        return []
+
+    app_logger.info(
+        f"Прочитан журнал {log_type}: {len(records)} записей из {filepath}"
+    )
+
+    return records
+
+def load_event_logs():
+    global event_log_records
+
+    event_log_records = []
+
+    selected_type = event_log_ui.comboBox_log_type.currentData()
+    selected_level = event_log_ui.comboBox_level.currentData()
+
+    start_date = event_log_ui.dateEdit_start.date().toPython()
+    end_date = event_log_ui.dateEdit_end.date().toPython()
+
+    if start_date > end_date:
+        QMessageBox.warning(
+            event_log_window,
+            "Ошибка",
+            "Дата начала не может быть позже даты окончания."
+        )
+        return
+
+    # Журнал приложения
+    if selected_type in ("all", "app"):
+        event_log_records.extend(
+            read_log_file("logs/app.log", "Журнал приложения")
+        )
+
+    # Журнал DaData
+    if selected_type in ("all", "dadata"):
+        event_log_records.extend(
+            read_log_file("logs/dadata_api.log", "Журнал DaData")
+        )
+
+    # Журнал действий пользователей
+    if selected_type in ("all", "audit"):
+        start_text = start_date.strftime("%Y-%m-%d")
+        end_text = end_date.strftime("%Y-%m-%d")
+
+        audit_rows = dbconnect.get_audit_logs(
+            start_text,
+            end_text
+        )
+
+        for row in audit_rows:
+            event_date = row[1]
+
+            if isinstance(event_date, str):
+                try:
+                    event_date = datetime.fromisoformat(event_date)
+                except ValueError:
+                    continue
+
+            event_log_records.append({
+                "id": row[0],
+                "date": event_date,
+                "user": row[2] or "",
+                "type": "Журнал действий пользователей",
+                "level": row[4] or "INFO",
+                "message": f"{row[3]} | {row[5] or ''}"
+            })
+
+    # Фильтрация по датам
+    event_log_records = [
+        record for record in event_log_records
+        if start_date <= record["date"].date() <= end_date
+    ]
+
+    # Фильтрация по уровню
+    if selected_level != "all":
+        event_log_records = [
+            record for record in event_log_records
+            if record["level"] == selected_level
+        ]
+
+    event_log_records.sort(
+        key=lambda record: record["date"],
+        reverse=True
+    )
+
+    show_event_logs(event_log_records)
+
+    app_logger.info(
+        f"Журнал обновлён. Тип: {selected_type}; "
+        f"Записей: {len(event_log_records)}"
+    )
+
+def show_event_logs(records):
+    model = QStandardItemModel()
+
+    model.setHorizontalHeaderLabels([
+        "ID",
+        "Дата и время",
+        "Пользователь",
+        "Тип журнала",
+        "Уровень",
+        "Сообщение"
+    ])
+
+    for record in records:
+        row = [
+            record["id"],
+            record["date"].strftime("%d.%m.%Y %H:%M:%S"),
+            record["user"],
+            record["type"],
+            record["level"],
+            record["message"]
+        ]
+
+        items = [QStandardItem(str(value)) for value in row]
+        model.appendRow(items)
+
+    event_log_ui.tableView_logs.setModel(model)
+    event_log_ui.tableView_logs.resizeColumnsToContents()
+
+def connect_event_log_signals():
+    event_log_ui.comboBox_log_type.currentIndexChanged.connect(
+        load_event_logs
+    )
+
+    event_log_ui.comboBox_level.currentIndexChanged.connect(
+        load_event_logs
+    )
+
+    event_log_ui.dateEdit_start.dateChanged.connect(
+        load_event_logs
+    )
+
+    event_log_ui.dateEdit_end.dateChanged.connect(
+        load_event_logs
+    )
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def format_file_size(size):
+    if size < 1024:
+        return f"{size} Б"
+    elif size < 1024 * 1024:
+        return f"{size / 1024:.2f} КБ"
+    else:
+        return f"{size / (1024 * 1024):.2f} МБ"
+
+
+def get_log_file_size(filename):
+    filepath = os.path.join(BASE_DIR, "logs", filename)
+
+    if not os.path.exists(filepath):
+        return "Файл не найден"
+
+    size = os.path.getsize(filepath)
+    return format_file_size(size)
+
+
+def update_log_sizes():
+    event_log_ui.label_app_size.setText(
+        f"{get_log_file_size('app.log')}"
+    )
+
+    event_log_ui.label_dadata_size.setText(
+        f"{get_log_file_size('dadata_api.log')}"
+    )
+
+import logging
+
+
+def clear_log_file(filename):
+    filepath = os.path.join(BASE_DIR, "logs", filename)
+
+    if not os.path.exists(filepath):
+        return False
+    handlers = []
+
+    all_loggers = [logging.getLogger()]
+
+    for logger_obj in logging.Logger.manager.loggerDict.values():
+        if isinstance(logger_obj, logging.Logger):
+            all_loggers.append(logger_obj)
+
+    for logger_obj in all_loggers:
+        for handler in logger_obj.handlers:
+            handler_path = getattr(handler, "baseFilename", None)
+
+            if handler_path and os.path.abspath(handler_path) == os.path.abspath(filepath):
+                if handler not in handlers:
+                    handlers.append(handler)
+
+    try:
+        for handler in handlers:
+            handler.acquire()
+            handler.flush()
+            handler.close()
+
+        with open(filepath, "w", encoding="utf-8"):
+            pass
+
+        for handler in handlers:
+            handler.stream = handler._open()
+
+        for handler in handlers:
+            handler.release()
+
+        return True
+
+    except Exception as e:
+        print("Ошибка очистки журнала:", e)
+
+        for handler in handlers:
+            try:
+                handler.release()
+            except Exception:
+                pass
+
+        return False
+
 if __name__ == '__main__':
     app = QApplication(sys.argv)
     cleanup_cache()
     open_guest_window()
+    # Первичная очистка при запуске
+    run_scheduled_cleanup()
+
+    # Повторная очистка каждые 24 часа
+    cleanup_timer = QTimer()
+    cleanup_timer.timeout.connect(run_scheduled_cleanup)
+    cleanup_timer.start(24 * 60 * 60 * 1000)
     sys.exit(app.exec())

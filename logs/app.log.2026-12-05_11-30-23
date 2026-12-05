@@ -1,0 +1,34 @@
+2026-12-05 11:17:01,589 | INFO | Технические журналы очищены
+2026-12-05 11:17:02,253 | INFO | Прочитан журнал Журнал приложения: 1 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:17:02,253 | INFO | Прочитан журнал Журнал DaData: 0 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:17:02,277 | INFO | Журнал обновлён. Тип: all; Записей: 8
+2026-12-05 11:18:36,163 | INFO | Прочитан журнал Журнал приложения: 4 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:18:36,163 | INFO | Прочитан журнал Журнал DaData: 0 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:18:36,192 | INFO | Журнал обновлён. Тип: all; Записей: 11
+2026-12-05 11:18:41,716 | INFO | Прочитан журнал Журнал DaData: 0 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:18:41,718 | INFO | Журнал обновлён. Тип: dadata; Записей: 0
+2026-12-05 11:18:46,745 | INFO | Прочитан журнал Журнал приложения: 9 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:18:46,750 | INFO | Журнал обновлён. Тип: app; Записей: 9
+2026-12-05 11:18:50,979 | INFO | Прочитан журнал Журнал приложения: 11 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:18:50,979 | INFO | Прочитан журнал Журнал DaData: 0 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:18:51,014 | INFO | Журнал обновлён. Тип: all; Записей: 18
+2026-12-05 11:18:54,259 | INFO | Журнал обновлён. Тип: audit; Записей: 7
+2026-12-05 11:18:57,278 | INFO | Прочитан журнал Журнал приложения: 15 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:18:57,283 | INFO | Журнал обновлён. Тип: app; Записей: 15
+2026-12-05 11:19:11,858 | INFO | Прочитан журнал Журнал приложения: 17 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:19:11,858 | INFO | Прочитан журнал Журнал DaData: 0 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:19:11,884 | INFO | Журнал обновлён. Тип: all; Записей: 24
+2026-12-05 11:19:37,710 | INFO | Прочитан журнал Журнал приложения: 20 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:19:37,710 | INFO | Прочитан журнал Журнал DaData: 2 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:19:37,730 | INFO | Журнал обновлён. Тип: all; Записей: 29
+2026-12-05 11:19:43,345 | INFO | Прочитан журнал Журнал DaData: 2 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:19:43,349 | INFO | Журнал обновлён. Тип: dadata; Записей: 2
+2026-12-05 11:29:54 | INFO | Автоматическая очистка аудита. Удалено записей: 0
+2026-12-05 11:30:12 | INFO | Прочитан журнал Журнал приложения: 26 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:30:12 | INFO | Прочитан журнал Журнал DaData: 2 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:30:12 | INFO | Журнал обновлён. Тип: all; Записей: 35
+2026-12-05 11:30:21 | INFO | Прочитан журнал Журнал DaData: 2 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:30:21 | INFO | Журнал обновлён. Тип: dadata; Записей: 2
+2026-12-05 11:30:23 | INFO | Прочитан журнал Журнал приложения: 31 записей из /Applications/MAMP/htdocs/criminal11/logs/app.log
+2026-12-05 11:30:23 | INFO | Прочитан журнал Журнал DaData: 2 записей из /Applications/MAMP/htdocs/criminal11/logs/dadata_api.log
+2026-12-05 11:30:23 | INFO | Журнал обновлён. Тип: all; Записей: 40

@@ -11,6 +11,89 @@ def get_db_connection():
         database = 'criminal_komi'
     )
 
+
+import json
+
+def cleanup_old_audit_logs(days=90):
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                DELETE FROM audit_log
+                WHERE created_at < DATE_SUB(NOW(), INTERVAL %s DAY)
+            """, (days,))
+
+            deleted_count = cursor.rowcount
+
+        conn.commit()
+        return deleted_count
+
+    except Exception as e:
+        conn.rollback()
+        print("Ошибка очистки аудита:", e)
+        return 0
+
+    finally:
+        conn.close()
+
+def get_audit_logs(start_date, end_date):
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    a.id,
+                    a.created_at,
+                    u.login,
+                    a.action,
+                    'INFO' AS level,
+                    a.details
+                FROM audit_log a
+                LEFT JOIN `user` u ON u.id = a.user_id
+                WHERE DATE(a.created_at) BETWEEN %s AND %s
+                ORDER BY a.created_at DESC
+            """, (start_date, end_date))
+
+            return cursor.fetchall()
+
+    except Exception as e:
+        print("Ошибка получения журнала действий:", e)
+        return []
+
+    finally:
+        conn.close()
+
+def add_audit_log(user_id, action, entity, entity_id=None, details=None):
+    conn = get_db_connection()
+
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("""
+                INSERT INTO audit_log
+                (user_id, action, entity, entity_id, details)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (
+                user_id,
+                action,
+                entity,
+                entity_id,
+                json.dumps(details or {}, ensure_ascii=False)
+            ))
+
+        conn.commit()
+        return True
+
+    except Exception as e:
+        conn.rollback()
+        print("Ошибка записи аудита:", e)
+        return False
+
+    finally:
+        conn.close()
+
+
 def save_api_settings(api_name, url, timeout, retry_count, token_encrypted, secret_encrypted):
     try:
         conn = get_db_connection()
