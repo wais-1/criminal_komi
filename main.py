@@ -14,6 +14,8 @@ from PySide6.QtGui import QStandardItemModel, QStandardItem
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QShortcut, QKeySequence
 
+from pathlib import Path
+
 import os
 import requests
 from dotenv import load_dotenv
@@ -86,7 +88,8 @@ investigator_ui = None
 
 current_language = "ru"
 
-load_dotenv()
+ENV_FILE = Path(__file__).resolve().with_name(".env")
+load_dotenv(dotenv_path=ENV_FILE, override=True)
 
 
 def create_database_backup():

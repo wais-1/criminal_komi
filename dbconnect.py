@@ -3,23 +3,25 @@ import re
 from password_utils import hash_password
 from recover_codes import hash_recovery_code, verify_recovery_code
 from query_profiler import profile_query
-def get_db_connection():
-    return pymysql.connect(
-        host = 'localhost',
-        port = 8889,
-        user = 'root',
-        password = 'root',
-        database = 'criminal_komi'
-    )
+from db_config import load_db_config
 
 def get_db_config():
-    return {
-        "host": "localhost",
-        "port": 8889,
-        "user": "root",
-        "password": "root",
-        "database": "criminal_komi"
-    }
+    return load_db_config()
+
+
+def get_db_connection():
+    config = get_db_config()
+
+    return pymysql.connect(
+        host=config["host"],
+        port=int(config["port"]),
+        user=config["user"],
+        password=config["password"],
+        database=config["database"],
+        charset="utf8mb4",
+        cursorclass=pymysql.cursors.Cursor,
+        connect_timeout=10
+    )
 
 
 import json
